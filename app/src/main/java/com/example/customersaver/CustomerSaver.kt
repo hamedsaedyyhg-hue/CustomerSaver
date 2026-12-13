@@ -57,6 +57,10 @@ object CustomerSaver {
 
     // ---------- پیامک ----------
     fun handleSms(ctx: Context, sender: String?, body: String?) {
+        try { handleSmsInner(ctx, sender, body) } catch (e: Exception) { }
+    }
+
+    private fun handleSmsInner(ctx: Context, sender: String?, body: String?) {
         val n = normalize(sender) ?: return
         if (!isIranMobile(n)) return              // فقط شماره‌ی سیمکارت ایرانی
         if (looksLikeAdOrBank(body ?: "")) return // تبلیغاتی و بانکی نباشد
@@ -66,6 +70,10 @@ object CustomerSaver {
     // ---------- تماس‌ها ----------
     @Synchronized
     fun scanCalls(ctx: Context) {
+        try { scanCallsInner(ctx) } catch (e: Exception) { }
+    }
+
+    private fun scanCallsInner(ctx: Context) {
         if (!has(ctx, Manifest.permission.READ_CALL_LOG)) return
         val p = prefs(ctx)
         val last = p.getLong("lastCall", -1L)
@@ -75,7 +83,7 @@ object CustomerSaver {
             // اولین بار: فقط نقطه‌ی شروع را ثبت کن تا تماس‌های قدیمی وارد نشوند
             var max = 0L
             ctx.contentResolver.query(uri, arrayOf(CallLog.Calls._ID), null, null,
-                CallLog.Calls._ID + " DESC LIMIT 1")?.use {
+                CallLog.Calls._ID + " DESC")?.use {
                 if (it.moveToFirst()) max = it.getLong(0)
             }
             p.edit().putLong("lastCall", max).apply()
