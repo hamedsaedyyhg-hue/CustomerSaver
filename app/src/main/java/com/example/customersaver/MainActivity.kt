@@ -2,6 +2,8 @@ package com.example.customersaver
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
+import android.graphics.Color
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.Button
@@ -58,6 +60,11 @@ class MainActivity : Activity() {
         })
 
         root.addView(Button(this).apply {
+            text = "انتخاب جیمیل برای ذخیره‌ی مخاطبین"
+            setOnClickListener { chooseAccount() }
+        })
+
+        root.addView(Button(this).apply {
             text = "فعال‌سازی (دادن دسترسی‌ها)"
             setOnClickListener { requestPermissions(perms, 1) }
         })
@@ -71,6 +78,18 @@ class MainActivity : Activity() {
                 }.start()
             }
         })
+
+        // فاصله‌ی انعطاف‌پذیر تا امضا بیاید پایین صفحه
+        root.addView(android.view.View(this), LinearLayout.LayoutParams(0, 0, 1f).also {
+            it.width = LinearLayout.LayoutParams.MATCH_PARENT
+        })
+        root.addView(TextView(this).apply {
+            text = "فوری ساخته شده توسط تیم نخل نت 🌴"
+            textSize = 11f
+            setTextColor(Color.GRAY)
+            gravity = Gravity.RIGHT
+        }, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
         setContentView(root)
     }
@@ -94,13 +113,32 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    private fun chooseAccount() {
+        if (!perms.all { CustomerSaver.has(this, it) }) {
+            requestPermissions(perms, 1)
+            return
+        }
+        val accounts = CustomerSaver.googleAccounts(this)
+        val items = (accounts + "حافظه‌ی گوشی (بدون جیمیل)").toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("مخاطبین در کدام جیمیل ذخیره شوند؟")
+            .setItems(items) { _, which ->
+                if (which < accounts.size) CustomerSaver.setChosenAccount(this, accounts[which])
+                else CustomerSaver.setChosenAccount(this, "")
+                refresh()
+            }
+            .show()
+    }
+
     private fun refresh() {
         val ok = perms.all { CustomerSaver.has(this, it) }
         val acc = if (ok) CustomerSaver.googleAccountName(this) else null
+        val chosen = CustomerSaver.chosenAccount(this)
         val where = when {
             !ok -> "—"
-            acc != null -> "اکانت گوگل: $acc"
-            else -> "حافظه‌ی گوشی (اکانت گوگل پیدا نشد)"
+            chosen == null -> "⚠️ هنوز انتخاب نکرده‌اید. تا انتخاب نکنید مخاطبی ذخیره نمی‌شود"
+            chosen == "" -> "حافظه‌ی گوشی (طبق انتخاب شما)"
+            else -> "جیمیل: $acc"
         }
         status.text = (if (ok) "وضعیت: فعال ✅" else "وضعیت: دسترسی‌ها داده نشده ❌") +
             "\nمحل ذخیره: $where" +

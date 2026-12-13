@@ -89,6 +89,7 @@ object CustomerSaver {
             p.edit().putLong("lastCall", max).apply()
             return
         }
+        if (chosenAccount(ctx) == null) return   // تا انتخاب نکرده‌اید ذخیره نکن
 
         var newLast = last
         ctx.contentResolver.query(
@@ -113,6 +114,7 @@ object CustomerSaver {
         if (!has(ctx, Manifest.permission.WRITE_CONTACTS) ||
             !has(ctx, Manifest.permission.READ_CONTACTS)) return false
 
+        if (chosenAccount(ctx) == null) return false   // هنوز محل ذخیره انتخاب نشده
         val p = prefs(ctx)
         val known = p.getStringSet("known", emptySet())!!.toMutableSet()
         if (number in known) return false
@@ -177,19 +179,39 @@ object CustomerSaver {
         }
     }
 
-    /** اسم اکانت گوگل روی گوشی؛ اگر نبود null (یعنی حافظه گوشی) */
+    /** لیست جیمیل‌هایی که روی گوشی هست */
+    fun googleAccounts(ctx: Context): List<String> {
+        val res = mutableListOf<String>()
+        try {
+            AccountManager.get(ctx).getAccountsByType("com.google").forEach { res.add(it.name) }
+        } catch (e: Exception) { }
+        if (res.isEmpty()) {
+            try {
+                ctx.contentResolver.query(
+                    ContactsContract.RawContacts.CONTENT_URI,
+                    arrayOf(ContactsContract.RawContacts.ACCOUNT_NAME),
+                    ContactsContract.RawContacts.ACCOUNT_TYPE + "=?", arrayOf("com.google"), null
+                )?.use { c ->
+                    while (c.moveToNext()) {
+                        val n = c.getString(0)
+                        if (!n.isNullOrBlank()) res.add(n)
+                    }
+                }
+            } catch (e: Exception) { }
+        }
+        return res.distinct()
+    }
+
+    /** null = هنوز انتخاب نشده، "" = حافظه گوشی، غیر از این = اسم جیمیل */
+    fun chosenAccount(ctx: Context): String? = prefs(ctx).getString("account", null)
+
+    fun setChosenAccount(ctx: Context, name: String) {
+        prefs(ctx).edit().putString("account", name).apply()
+    }
+
+    /** اسم اکانتی که مخاطب در آن ذخیره می‌شود؛ null یعنی حافظه‌ی گوشی */
     fun googleAccountName(ctx: Context): String? {
-        try {
-            val accs = AccountManager.get(ctx).getAccountsByType("com.google")
-            if (accs.isNotEmpty()) return accs[0].name
-        } catch (e: Exception) { }
-        try {
-            ctx.contentResolver.query(
-                ContactsContract.RawContacts.CONTENT_URI,
-                arrayOf(ContactsContract.RawContacts.ACCOUNT_NAME),
-                ContactsContract.RawContacts.ACCOUNT_TYPE + "=?", arrayOf("com.google"), null
-            )?.use { if (it.moveToFirst()) return it.getString(0) }
-        } catch (e: Exception) { }
-        return null
+        val chosen = chosenAccount(ctx)
+        return if (chosen.isNullOrEmpty()) null else chosen
     }
 }
